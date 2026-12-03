@@ -225,3 +225,6 @@ tools/
 .hf/
 torch_mkl/
 .vscode/
+
+# macOS Finder metadata
+.DS_Store

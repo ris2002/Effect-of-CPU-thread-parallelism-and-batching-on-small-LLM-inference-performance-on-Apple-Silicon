@@ -1,0 +1,7 @@
+Batch size,Time at 1 thread (s),Best threads,Best speedup,Efficiency at best (%),Serial fraction at 12 (%),Throughput at best (tok/s),Accuracy (%),Answers identical
+1,940.36,2,1.72,85.88,58.28,13.27,73.44,True
+2,1870.3,2,1.49,74.42,66.57,5.78,73.44,True
+4,1025.67,3,1.12,37.21,91.28,7.91,73.44,True
+8,749.0,3,1.39,46.3,71.78,13.47,73.44,True
+16,622.52,4,1.88,46.91,49.83,21.9,73.44,True
+32,579.48,6,1.89,31.49,49.43,23.68,73.44,True
