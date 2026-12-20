@@ -232,10 +232,6 @@ torch_mkl/
 # Local quick-summary script
 quick_summary.py
 
-# Local analysis tables (the plots are committed)
-results/analysis/*
-!results/analysis/plots/
-
 # Local correct/incorrect counter
 count_correct.py
 

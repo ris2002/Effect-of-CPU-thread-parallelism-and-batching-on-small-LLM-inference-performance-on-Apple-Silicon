@@ -1,0 +1,10 @@
+ROW COUNTS
+  CPU: 4608 rows (expected 4608)
+  GPU: 384 rows (expected 384)
+
+PREDICTION CONSISTENCY (same pred for a prompt across every configuration)
+  all 64 prompts give an identical pred in every configuration
+
+OVERALL ACCURACY PER DEVICE
+  CPU: 73.44%
+  GPU: 73.44%
