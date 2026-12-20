@@ -279,5 +279,7 @@ per_batch_lines("throughput_tok_s", "Throughput (tokens/s)", "CPU throughput vs 
 vs_batch_lines([("cpu_best_throughput", "Best thread count (2 to 5)"),
                 ("cpu_1thread_throughput", "1 thread")],
                "Throughput (tokens/s)", "CPU throughput vs batch size", "8_cpu_throughput_vs_batch")
+vs_batch_lines([("gpu_throughput", "GPU (MPS)")],
+               "Throughput (tokens/s)", "GPU throughput vs batch size", "9_gpu_throughput_vs_batch")
 
 print(f"\nsaved tables to {OUT_DIR}/ and charts to {PLOT_DIR}/")
