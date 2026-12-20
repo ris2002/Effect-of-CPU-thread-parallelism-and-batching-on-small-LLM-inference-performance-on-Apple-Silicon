@@ -153,6 +153,24 @@ vs["ratio_gpu_vs_cpu_best"] = vs["gpu_throughput"] / vs["cpu_best_throughput"]
 vs = vs.reset_index()
 
 
+# ---------------------------------------------------------------- generation padding waste
+# a batch runs until its longest answer ends, so shorter answers leave padded token places
+waste = (
+    batches.groupby(CONFIG, dropna=False)
+           .agg(n_batches=("batch_start", "size"),
+                token_places=("slots", "sum"),         # sum of longest answer x batch size
+                generated_tokens=("tokens", "sum"))    # real tokens, padding not counted
+           .reset_index()
+)
+waste["wasted_places"] = waste["token_places"] - waste["generated_tokens"]
+waste["waste_pct"] = waste["wasted_places"] / waste["token_places"] * 100
+# the answers are the same on every device and thread count, so one row per batch size is enough
+waste = waste.drop(columns=["device", "thread"]).drop_duplicates()
+if waste["batch_size"].duplicated().any():
+    raise ValueError("padding waste differs between devices or thread counts")
+waste = waste.sort_values("batch_size")
+
+
 # ---------------------------------------------------------------- step 5: validation
 report = []
 
@@ -204,6 +222,7 @@ for device, d in summary.groupby("device"):
 summary.to_csv(f"{OUT_DIR}/summary_by_config_cv_pct.csv", index=False)
 scaling.to_csv(f"{OUT_DIR}/cpu_thread_scaling.csv", index=False)
 vs.to_csv(f"{OUT_DIR}/cpu_vs_gpu.csv", index=False)
+waste.to_csv(f"{OUT_DIR}/padding_waste.csv", index=False)
 with open(f"{OUT_DIR}/validation_report.txt", "w") as f:
     f.write(report_text + "\n")
 
@@ -212,6 +231,7 @@ try:
         summary.to_excel(xl, sheet_name="summary_by_config", index=False)
         scaling.to_excel(xl, sheet_name="cpu_thread_scaling", index=False)
         vs.to_excel(xl, sheet_name="cpu_vs_gpu", index=False)
+        waste.to_excel(xl, sheet_name="padding_waste", index=False)
 except ImportError:
     print("\nskipped analysis_tables.xlsx: install openpyxl (pip install openpyxl)")
 
