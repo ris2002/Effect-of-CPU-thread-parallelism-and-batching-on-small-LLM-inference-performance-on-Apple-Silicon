@@ -276,5 +276,8 @@ vs_batch_lines([("cpu_best_pct_peak_bw", "CPU best thread count"),
                "Achieved memory bandwidth vs batch size", "6_bandwidth")
 per_batch_lines("throughput_tok_s", "Throughput (tokens/s)", "CPU throughput vs threads",
                 "7_cpu_throughput_vs_threads", legend_outside=True)
+vs_batch_lines([("cpu_best_throughput", "Best thread count (2 to 5)"),
+                ("cpu_1thread_throughput", "1 thread")],
+               "Throughput (tokens/s)", "CPU throughput vs batch size", "8_cpu_throughput_vs_batch")
 
 print(f"\nsaved tables to {OUT_DIR}/ and charts to {PLOT_DIR}/")
