@@ -234,6 +234,3 @@ quick_summary.py
 
 # Local correct/incorrect counter
 count_correct.py
-
-# Local list of wrong answers
-false_answers.py
