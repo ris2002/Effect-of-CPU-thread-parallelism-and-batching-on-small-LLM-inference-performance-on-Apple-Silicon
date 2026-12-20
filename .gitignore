@@ -228,3 +228,16 @@ torch_mkl/
 
 # macOS Finder metadata
 .DS_Store
+
+# Local quick-summary script
+quick_summary.py
+
+# Local analysis script and its outputs
+analysis.py
+results/analysis/
+
+# Local correct/incorrect counter
+count_correct.py
+
+# Local list of wrong answers
+false_answers.py

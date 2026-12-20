@@ -132,24 +132,26 @@ def main():
         raise SystemExit(f"Run {args.run} not found. Runs in file: {sorted(runs)}")
 
     out_dir = Path(args.csv).resolve().parent
+    plot_dir = out_dir / "plots"
+    plot_dir.mkdir(exist_ok=True)
     rows = runs[args.run]
     tag = f"run{args.run}"
 
     write_summary(rows, out_dir / f"{tag}_summary.csv")
-    plot_speedup(rows, out_dir / f"{tag}_speedup.png",
+    plot_speedup(rows, plot_dir / f"{tag}_speedup.png",
                  f"Thread scaling of exp (500M float32), run {args.run}")
     plot_single(rows, "efficiency", "Parallel efficiency (%)",
-                out_dir / f"{tag}_efficiency.png",
+                plot_dir / f"{tag}_efficiency.png",
                 f"Parallel efficiency, run {args.run}", ylim=(0, 110))
     plot_single(rows, "f", "Implied serial fraction f (%)",
-                out_dir / f"{tag}_serial_fraction.png",
+                plot_dir / f"{tag}_serial_fraction.png",
                 f"Amdahl serial fraction, run {args.run}", ylim=(0, None))
 
     if args.compare:
         missing = [r for r in args.compare if r not in runs]
         if missing:
             raise SystemExit(f"Runs not found: {missing}")
-        plot_compare(runs, args.compare, out_dir / "runs_compare_speedup.png")
+        plot_compare(runs, args.compare, plot_dir / "runs_compare_speedup.png")
 
 
 if __name__ == "__main__":

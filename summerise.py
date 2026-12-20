@@ -4,7 +4,7 @@ import pandas as pd
 COMMON = [1, 2, 3, 4, 6, 8, 12]
 rows = []
 
-for path in sorted(glob.glob("results/openblas_64p_batch*.csv")):
+for path in sorted(glob.glob("results/cpu/openblas_64p_batch*.csv")):
     df = pd.read_csv(path)
     B = int(df["batch_size"].iloc[0])
 
@@ -33,4 +33,4 @@ for path in sorted(glob.glob("results/openblas_64p_batch*.csv")):
 
 table = pd.DataFrame(rows).sort_values("Batch size")
 print(table.to_string(index=False))
-table.to_csv("results/summary_table.csv", index=False)
+table.to_csv("results/cpu/summary_table.csv", index=False)
