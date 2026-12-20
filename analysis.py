@@ -153,6 +153,20 @@ vs["ratio_gpu_vs_cpu_best"] = vs["gpu_throughput"] / vs["cpu_best_throughput"]
 vs = vs.reset_index()
 
 
+# ---------------------------------------------------------------- batching speedup
+# total time for the same 64 prompts at batch size 1 / total time at batch size B;
+# each device is compared with itself, and below 1 means slower than batch size 1
+batching = pd.DataFrame({
+    "cpu_1thread_time_s": cpu_one["total_time_s"],
+    "cpu_best_thread": cpu_best["thread"],
+    "cpu_best_time_s": cpu_best["total_time_s"],
+    "gpu_time_s": gpu["total_time_s"],
+})
+for name in ("cpu_1thread", "cpu_best", "gpu"):
+    batching[f"{name}_speedup"] = batching.loc[1, f"{name}_time_s"] / batching[f"{name}_time_s"]
+batching = batching.reset_index()
+
+
 # ---------------------------------------------------------------- generation padding waste
 # a batch runs until its longest answer ends, so shorter answers leave padded token places
 waste = (
@@ -222,6 +236,7 @@ for device, d in summary.groupby("device"):
 summary.to_csv(f"{OUT_DIR}/summary_by_config_cv_pct.csv", index=False)
 scaling.to_csv(f"{OUT_DIR}/cpu_thread_scaling.csv", index=False)
 vs.to_csv(f"{OUT_DIR}/cpu_vs_gpu.csv", index=False)
+batching.to_csv(f"{OUT_DIR}/batching_speedup.csv", index=False)
 waste.to_csv(f"{OUT_DIR}/padding_waste.csv", index=False)
 with open(f"{OUT_DIR}/validation_report.txt", "w") as f:
     f.write(report_text + "\n")
@@ -231,6 +246,7 @@ try:
         summary.to_excel(xl, sheet_name="summary_by_config", index=False)
         scaling.to_excel(xl, sheet_name="cpu_thread_scaling", index=False)
         vs.to_excel(xl, sheet_name="cpu_vs_gpu", index=False)
+        batching.to_excel(xl, sheet_name="batching_speedup", index=False)
         waste.to_excel(xl, sheet_name="padding_waste", index=False)
 except ImportError:
     print("\nskipped analysis_tables.xlsx: install openpyxl (pip install openpyxl)")
@@ -307,14 +323,12 @@ vs_batch_lines([("cpu_best_throughput", "Best thread count (2 to 5)"),
                "Throughput (tokens/s)", "CPU throughput vs batch size", "8_cpu_throughput_vs_batch")
 vs_batch_lines([("gpu_throughput", "GPU (MPS)")],
                "Throughput (tokens/s)", "GPU throughput vs batch size", "9_gpu_throughput_vs_batch")
-# GPU batching speedup = total time at batch size 1 / total time at batch size B, same 64 prompts
-vs["gpu_speedup"] = vs["batch_size"].map(gpu.loc[1, "total_time_s"] / gpu["total_time_s"])
+# batching speedups come from the batching_speedup.csv table
+vs = vs.merge(batching[["batch_size", "cpu_best_speedup", "cpu_1thread_speedup", "gpu_speedup"]],
+              on="batch_size")
 vs_batch_lines([("gpu_speedup", "GPU (MPS)")],
                "Speedup over batch size 1", "GPU speedup vs batch size", "10_gpu_speedup_vs_batch",
                ideal=True)
-# the same batching speedup for the CPU; below 1 means slower than batch size 1
-for column, d in (("cpu_best_speedup", cpu_best), ("cpu_1thread_speedup", cpu_one)):
-    vs[column] = vs["batch_size"].map(d.loc[1, "total_time_s"] / d["total_time_s"])
 vs_batch_lines([("cpu_best_speedup", "CPU best thread count"),
                 ("cpu_1thread_speedup", "CPU 1 thread"),
                 ("gpu_speedup", "GPU (MPS)")],
