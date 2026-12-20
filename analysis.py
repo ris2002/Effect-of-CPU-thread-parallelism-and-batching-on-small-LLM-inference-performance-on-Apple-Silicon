@@ -80,7 +80,9 @@ summary = (
                 total_tokens=("tokens", "sum"),
                 total_slots=("slots", "sum"),
                 mean_time_per_step_s=("time_per_step", "mean"),
-                cv_mean=("cv", "mean"))
+                cv_mean=("cv", "mean"),
+                cv_max=("cv", "max"),
+                sd_sum=("batch_stdev", "sum"))
            .reset_index()
 )
 # independent batches: variances add, so sd of the total = sqrt(sum of sd^2)
@@ -100,6 +102,14 @@ accuracy = raw.groupby(CONFIG, dropna=False)["correct"].mean().rename("accuracy"
 summary = summary.merge(accuracy.reset_index(), on=CONFIG, how="left")
 # share of token slots spent on padding after a sequence has already finished
 summary["padding_waste_pct"] = (1 - summary["total_tokens"] / summary.pop("total_slots")) * 100
+# timing stability, as percentages. Only the mean and sd of the 3 repeats were saved, so the
+# exact CV of the total run time cannot be computed, only estimated and bounded:
+summary["cv_mean_pct"] = summary["cv_mean"] * 100        # average per-batch CV
+summary["cv_max_pct"] = summary.pop("cv_max") * 100      # noisiest single batch
+# estimate, if repeat noise is independent from batch to batch
+summary["cv_total_est_pct"] = summary["total_sd_s"] / summary["total_time_s"] * 100
+# upper limit: the sd of a sum can never be larger than the sum of the sds
+summary["cv_total_upper_pct"] = summary.pop("sd_sum") / summary["total_time_s"] * 100
 summary = summary.sort_values(["device", "batch_size", "thread"]).reset_index(drop=True)
 
 
@@ -179,9 +189,19 @@ for device, acc in raw.groupby("device")["correct"].mean().items():
 report_text = "\n".join(report)
 print(report_text)
 
+print("\nTIMING STABILITY (CV)")
+for device, d in summary.groupby("device"):
+    print(f"  {device}: median cv_mean_pct {d['cv_mean_pct'].median():.3f}%")
+    for column in ("cv_mean_pct", "cv_max_pct", "cv_total_upper_pct"):
+        top = d.loc[d[column].idxmax()]
+        where = f"batch {top['batch_size']}"
+        if device == "CPU":
+            where = f"thread {int(top['thread'])}, {where}"
+        print(f"    max {column}: {top[column]:.3f}% ({where})")
+
 
 # ---------------------------------------------------------------- save tables
-summary.to_csv(f"{OUT_DIR}/summary_by_config.csv", index=False)
+summary.to_csv(f"{OUT_DIR}/summary_by_config_cv_pct.csv", index=False)
 scaling.to_csv(f"{OUT_DIR}/cpu_thread_scaling.csv", index=False)
 vs.to_csv(f"{OUT_DIR}/cpu_vs_gpu.csv", index=False)
 with open(f"{OUT_DIR}/validation_report.txt", "w") as f:
