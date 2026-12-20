@@ -242,12 +242,16 @@ def per_batch_lines(column, ylabel, title, name, ideal=False, legend_outside=Fal
     save(fig, name)
 
 
-def vs_batch_lines(series, ylabel, title, name, ideal=False):
+def vs_batch_lines(series, ylabel, title, name, ideal=False, log_speedup=False):
     fig, ax = plt.subplots(figsize=(7, 4.5))
     for column, label in series:
         ax.plot(vs["batch_size"], vs[column], marker="o", label=label)
     if ideal:   # perfect batching: B prompts take as long as 1, so speedup = B
         ax.plot(EXPECTED_BATCHES, EXPECTED_BATCHES, "k--", label="ideal (speedup = B)")
+    if log_speedup:   # log axis: halving (0.5x) and doubling (2x) look equally large
+        ax.axhline(1, color="k", linestyle="--", linewidth=1, label="no gain (1x)")
+        ax.set_yscale("log", base=2)
+        ax.yaxis.set_major_formatter(lambda y, _: f"{y:g}x")
     ax.set_xscale("log", base=2)
     ax.set_xticks(EXPECTED_BATCHES)
     ax.set_xticklabels(EXPECTED_BATCHES)
@@ -288,5 +292,13 @@ vs["gpu_speedup"] = vs["batch_size"].map(gpu.loc[1, "total_time_s"] / gpu["total
 vs_batch_lines([("gpu_speedup", "GPU (MPS)")],
                "Speedup over batch size 1", "GPU speedup vs batch size", "10_gpu_speedup_vs_batch",
                ideal=True)
+# the same batching speedup for the CPU; below 1 means slower than batch size 1
+for column, d in (("cpu_best_speedup", cpu_best), ("cpu_1thread_speedup", cpu_one)):
+    vs[column] = vs["batch_size"].map(d.loc[1, "total_time_s"] / d["total_time_s"])
+vs_batch_lines([("cpu_best_speedup", "CPU best thread count"),
+                ("cpu_1thread_speedup", "CPU 1 thread"),
+                ("gpu_speedup", "GPU (MPS)")],
+               "Speedup over batch size 1 (log scale)", "Batching speedup: CPU vs GPU",
+               "11_batching_speedup_cpu_vs_gpu", log_speedup=True)
 
 print(f"\nsaved tables to {OUT_DIR}/ and charts to {PLOT_DIR}/")
