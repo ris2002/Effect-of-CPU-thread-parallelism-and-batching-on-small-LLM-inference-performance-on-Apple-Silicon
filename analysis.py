@@ -223,7 +223,7 @@ def save(fig, name):
     plt.close(fig)
 
 
-def per_batch_lines(column, ylabel, title, name, ideal=False):
+def per_batch_lines(column, ylabel, title, name, ideal=False, legend_outside=False):
     fig, ax = plt.subplots(figsize=(7, 4.5))
     for b, g in scaling.dropna(subset=[column]).groupby("batch_size"):
         ax.plot(g["thread"], g[column], marker="o", label=f"batch {b}")
@@ -234,7 +234,11 @@ def per_batch_lines(column, ylabel, title, name, ideal=False):
     ax.set_title(title)
     ax.set_xticks(EXPECTED_THREADS)
     ax.grid(alpha=0.3)
-    ax.legend(fontsize=8)
+    if legend_outside:   # for charts where the legend would cover data points
+        ax.set_ylim(bottom=0)
+        ax.legend(fontsize=8, loc="center left", bbox_to_anchor=(1.01, 0.5))
+    else:
+        ax.legend(fontsize=8)
     save(fig, name)
 
 
@@ -270,5 +274,7 @@ vs_batch_lines([("cpu_best_pct_peak_bw", "CPU best thread count"),
                 ("gpu_pct_peak_bw", "GPU (MPS)")],
                f"Achieved bandwidth (% of {PEAK_BW_GBPS} GB/s)",
                "Achieved memory bandwidth vs batch size", "6_bandwidth")
+per_batch_lines("throughput_tok_s", "Throughput (tokens/s)", "CPU throughput vs threads",
+                "7_cpu_throughput_vs_threads", legend_outside=True)
 
 print(f"\nsaved tables to {OUT_DIR}/ and charts to {PLOT_DIR}/")
