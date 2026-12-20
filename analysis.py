@@ -242,10 +242,12 @@ def per_batch_lines(column, ylabel, title, name, ideal=False, legend_outside=Fal
     save(fig, name)
 
 
-def vs_batch_lines(series, ylabel, title, name):
+def vs_batch_lines(series, ylabel, title, name, ideal=False):
     fig, ax = plt.subplots(figsize=(7, 4.5))
     for column, label in series:
         ax.plot(vs["batch_size"], vs[column], marker="o", label=label)
+    if ideal:   # perfect batching: B prompts take as long as 1, so speedup = B
+        ax.plot(EXPECTED_BATCHES, EXPECTED_BATCHES, "k--", label="ideal (speedup = B)")
     ax.set_xscale("log", base=2)
     ax.set_xticks(EXPECTED_BATCHES)
     ax.set_xticklabels(EXPECTED_BATCHES)
@@ -281,5 +283,10 @@ vs_batch_lines([("cpu_best_throughput", "Best thread count (2 to 5)"),
                "Throughput (tokens/s)", "CPU throughput vs batch size", "8_cpu_throughput_vs_batch")
 vs_batch_lines([("gpu_throughput", "GPU (MPS)")],
                "Throughput (tokens/s)", "GPU throughput vs batch size", "9_gpu_throughput_vs_batch")
+# GPU batching speedup = total time at batch size 1 / total time at batch size B, same 64 prompts
+vs["gpu_speedup"] = vs["batch_size"].map(gpu.loc[1, "total_time_s"] / gpu["total_time_s"])
+vs_batch_lines([("gpu_speedup", "GPU (MPS)")],
+               "Speedup over batch size 1", "GPU speedup vs batch size", "10_gpu_speedup_vs_batch",
+               ideal=True)
 
 print(f"\nsaved tables to {OUT_DIR}/ and charts to {PLOT_DIR}/")
