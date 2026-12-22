@@ -270,9 +270,10 @@ def save(fig, name):
     plt.close(fig)
 
 
-def per_batch_lines(column, ylabel, title, name, ideal=False, legend_outside=False):
+def per_batch_lines(column, ylabel, title, name, ideal=False, legend_outside=False, data=None):
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    for b, g in scaling.dropna(subset=[column]).groupby("batch_size"):
+    data = scaling if data is None else data
+    for b, g in data.dropna(subset=[column]).groupby("batch_size"):
         ax.plot(g["thread"], g[column], marker="o", label=f"batch {b}")
     if ideal:   # perfect linear scaling: S(p) = p
         ax.plot(EXPECTED_THREADS, EXPECTED_THREADS, "k--", label="ideal (S = p)")
@@ -345,5 +346,8 @@ vs_batch_lines([("cpu_best_batching_speedup", "CPU best thread count"),
                 ("gpu_batching_speedup", "GPU (MPS)")],
                "Batching speedup = T(B=1) / T(B), log scale", "Batching speedup vs batch size: CPU and GPU",
                "11_batching_speedup_cpu_vs_gpu", log_speedup=True)
+per_batch_lines("achieved_bw_gbps", "Estimated bandwidth (GB/s)",
+                "CPU estimated memory bandwidth vs threads", "12_cpu_bandwidth_vs_threads",
+                legend_outside=True, data=cpu_bw)
 
 print(f"\nsaved tables to {OUT_DIR}/ and charts to {PLOT_DIR}/")
