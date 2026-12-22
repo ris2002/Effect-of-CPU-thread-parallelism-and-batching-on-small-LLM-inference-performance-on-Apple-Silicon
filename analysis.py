@@ -187,6 +187,16 @@ thread_gain = pd.DataFrame({
     "ratio_3_vs_2_threads": tp[3] / tp[2],   # throughput at 3 threads / at 2 threads
 }).reset_index()
 
+# the same ratios for the estimated bandwidth (achieved_bw_gbps from cpu_bandwidth.csv)
+bw = cpu.pivot(index="batch_size", columns="thread", values="achieved_bw_gbps")
+bw_gain = pd.DataFrame({
+    "bw_gbps_1_thread": bw[1],
+    "bw_gbps_2_threads": bw[2],
+    "bw_gbps_3_threads": bw[3],
+    "ratio_2_vs_1_threads": bw[2] / bw[1],   # bandwidth at 2 threads / at 1 thread
+    "ratio_3_vs_2_threads": bw[3] / bw[2],   # bandwidth at 3 threads / at 2 threads
+}).reset_index()
+
 
 # ---------------------------------------------------------------- generation padding waste
 # a batch runs until its longest answer ends, so shorter answers leave padded token places
@@ -261,6 +271,7 @@ batching.to_csv(f"{OUT_DIR}/batching_speedup.csv", index=False)
 waste.to_csv(f"{OUT_DIR}/padding_waste.csv", index=False)
 cpu_bw.to_csv(f"{OUT_DIR}/cpu_bandwidth.csv", index=False)
 thread_gain.to_csv(f"{OUT_DIR}/thread_throughput_ratio.csv", index=False)
+bw_gain.to_csv(f"{OUT_DIR}/thread_bandwidth_ratio.csv", index=False)
 with open(f"{OUT_DIR}/validation_report.txt", "w") as f:
     f.write(report_text + "\n")
 
@@ -273,6 +284,7 @@ try:
         waste.to_excel(xl, sheet_name="padding_waste", index=False)
         cpu_bw.to_excel(xl, sheet_name="cpu_bandwidth", index=False)
         thread_gain.to_excel(xl, sheet_name="thread_throughput_ratio", index=False)
+        bw_gain.to_excel(xl, sheet_name="thread_bandwidth_ratio", index=False)
 except ImportError:
     print("\nskipped analysis_tables.xlsx: install openpyxl (pip install openpyxl)")
 
