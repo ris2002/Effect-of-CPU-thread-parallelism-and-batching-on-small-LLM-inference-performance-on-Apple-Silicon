@@ -333,13 +333,23 @@ per_batch_lines("throughput_tok_s", "Throughput (tokens/s)", "CPU throughput vs 
 vs_batch_lines([("cpu_best_throughput", "Best thread count (2 to 5)"),
                 ("cpu_1thread_throughput", "1 thread")],
                "Throughput (tokens/s)", "CPU throughput vs batch size", "8_cpu_throughput_vs_batch")
-# all 12 threads against the best thread count (values are in cpu_thread_scaling.csv)
-vs["cpu_12thread_throughput"] = vs["batch_size"].map(
-    cpu[cpu["thread"] == 12].set_index("batch_size")["throughput_tok_s"])
-vs_batch_lines([("cpu_best_throughput", "Best thread count (2 to 5)"),
-                ("cpu_12thread_throughput", "12 threads")],
-               "Throughput (tokens/s)", "CPU throughput vs batch size: best vs 12 threads",
-               "13_cpu_throughput_best_vs_12_threads")
+
+# one line per thread count (values are in cpu_thread_scaling.csv); a light-to-dark colour
+# scale keeps 12 lines in thread order, as the default colours repeat after 10
+fig, ax = plt.subplots(figsize=(7, 4.5))
+colours = plt.cm.viridis(np.linspace(0.9, 0.05, len(EXPECTED_THREADS)))
+for colour, (t, g) in zip(colours, scaling.groupby("thread")):
+    ax.plot(g["batch_size"], g["throughput_tok_s"], marker="o", markersize=4, color=colour,
+            label=f"{t} thread" + ("s" if t > 1 else ""))
+ax.set_xscale("log", base=2)
+ax.set_xticks(EXPECTED_BATCHES)
+ax.set_xticklabels(EXPECTED_BATCHES)
+ax.set_xlabel("Batch size (prompts per batch)")
+ax.set_ylabel("Throughput (tokens/s)")
+ax.set_title("CPU throughput vs batch size, each thread count")
+ax.grid(alpha=0.3)
+ax.legend(fontsize=8, loc="center left", bbox_to_anchor=(1.01, 0.5))
+save(fig, "13_cpu_throughput_vs_batch_all_threads")
 vs_batch_lines([("gpu_throughput", "GPU (MPS)")],
                "Throughput (tokens/s)", "GPU throughput vs batch size", "9_gpu_throughput_vs_batch")
 # batching speedups come from the batching_speedup.csv table
