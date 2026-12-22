@@ -132,6 +132,8 @@ best_idx = cpu.groupby("batch_size")["throughput_tok_s"].idxmax()
 cpu["best_thread"] = cpu["batch_size"].map(cpu.loc[best_idx].set_index("batch_size")["thread"])
 scaling = cpu[["batch_size", "thread", "total_time_s", "T1_s", "speedup", "efficiency",
                "karp_flatt", "throughput_tok_s", "best_thread"]].reset_index(drop=True)
+# name the kind of speedup: this one is from adding threads, not from batching
+scaling = scaling.rename(columns={"speedup": "cpu_thread_speedup"})
 
 
 # ---------------------------------------------------------------- step 4: CPU vs GPU
@@ -163,8 +165,15 @@ batching = pd.DataFrame({
     "gpu_time_s": gpu["total_time_s"],
 })
 for name in ("cpu_1thread", "cpu_best", "gpu"):
-    batching[f"{name}_speedup"] = batching.loc[1, f"{name}_time_s"] / batching[f"{name}_time_s"]
+    batching[f"{name}_batching_speedup"] = batching.loc[1, f"{name}_time_s"] / batching[f"{name}_time_s"]
 batching = batching.reset_index()
+
+
+# ---------------------------------------------------------------- CPU memory bandwidth
+# achieved_bw_gbps = WEIGHTS_GB / mean time per step (step 2); it assumes the weights are read
+# once per step and the step time includes prefill, so it is a lower estimate
+cpu_bw = cpu[["batch_size", "thread", "mean_time_per_step_ms", "achieved_bw_gbps",
+              "pct_of_peak_bw"]].sort_values(["batch_size", "thread"]).reset_index(drop=True)
 
 
 # ---------------------------------------------------------------- generation padding waste
@@ -238,6 +247,7 @@ scaling.to_csv(f"{OUT_DIR}/cpu_thread_scaling.csv", index=False)
 vs.to_csv(f"{OUT_DIR}/cpu_vs_gpu.csv", index=False)
 batching.to_csv(f"{OUT_DIR}/batching_speedup.csv", index=False)
 waste.to_csv(f"{OUT_DIR}/padding_waste.csv", index=False)
+cpu_bw.to_csv(f"{OUT_DIR}/cpu_bandwidth.csv", index=False)
 with open(f"{OUT_DIR}/validation_report.txt", "w") as f:
     f.write(report_text + "\n")
 
@@ -248,6 +258,7 @@ try:
         vs.to_excel(xl, sheet_name="cpu_vs_gpu", index=False)
         batching.to_excel(xl, sheet_name="batching_speedup", index=False)
         waste.to_excel(xl, sheet_name="padding_waste", index=False)
+        cpu_bw.to_excel(xl, sheet_name="cpu_bandwidth", index=False)
 except ImportError:
     print("\nskipped analysis_tables.xlsx: install openpyxl (pip install openpyxl)")
 
@@ -299,7 +310,7 @@ def vs_batch_lines(series, ylabel, title, name, ideal=False, log_speedup=False):
     save(fig, name)
 
 
-per_batch_lines("speedup", "Speedup S(p) = T1 / T(p)", "CPU speedup vs threads",
+per_batch_lines("cpu_thread_speedup", "Thread speedup S(p) = T1 / T(p)", "CPU thread speedup vs threads",
                 "1_cpu_speedup", ideal=True)
 per_batch_lines("efficiency", "Efficiency E(p) = S(p) / p", "CPU parallel efficiency vs threads",
                 "2_cpu_efficiency")
@@ -324,15 +335,15 @@ vs_batch_lines([("cpu_best_throughput", "Best thread count (2 to 5)"),
 vs_batch_lines([("gpu_throughput", "GPU (MPS)")],
                "Throughput (tokens/s)", "GPU throughput vs batch size", "9_gpu_throughput_vs_batch")
 # batching speedups come from the batching_speedup.csv table
-vs = vs.merge(batching[["batch_size", "cpu_best_speedup", "cpu_1thread_speedup", "gpu_speedup"]],
-              on="batch_size")
-vs_batch_lines([("gpu_speedup", "GPU (MPS)")],
-               "Speedup over batch size 1", "GPU speedup vs batch size", "10_gpu_speedup_vs_batch",
+vs = vs.merge(batching[["batch_size", "cpu_best_batching_speedup", "cpu_1thread_batching_speedup",
+                        "gpu_batching_speedup"]], on="batch_size")
+vs_batch_lines([("gpu_batching_speedup", "GPU (MPS)")],
+               "Batching speedup = T(B=1) / T(B)", "GPU batching speedup vs batch size", "10_gpu_speedup_vs_batch",
                ideal=True)
-vs_batch_lines([("cpu_best_speedup", "CPU best thread count"),
-                ("cpu_1thread_speedup", "CPU 1 thread"),
-                ("gpu_speedup", "GPU (MPS)")],
-               "Speedup over batch size 1 (log scale)", "Batching speedup: CPU vs GPU",
+vs_batch_lines([("cpu_best_batching_speedup", "CPU best thread count"),
+                ("cpu_1thread_batching_speedup", "CPU 1 thread"),
+                ("gpu_batching_speedup", "GPU (MPS)")],
+               "Batching speedup = T(B=1) / T(B), log scale", "Batching speedup vs batch size: CPU and GPU",
                "11_batching_speedup_cpu_vs_gpu", log_speedup=True)
 
 print(f"\nsaved tables to {OUT_DIR}/ and charts to {PLOT_DIR}/")

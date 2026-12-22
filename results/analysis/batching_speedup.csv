@@ -1,4 +1,4 @@
-batch_size,cpu_1thread_time_s,cpu_best_thread,cpu_best_time_s,gpu_time_s,cpu_1thread_speedup,cpu_best_speedup,gpu_speedup
+batch_size,cpu_1thread_time_s,cpu_best_thread,cpu_best_time_s,gpu_time_s,cpu_1thread_batching_speedup,cpu_best_batching_speedup,gpu_batching_speedup
 1,940.3562951077862,2,547.5088038473623,388.89956969385577,1.0,1.0,1.0
 2,1870.3019384032814,2,1256.51103847404,255.6934503336282,0.5027831473620722,0.43573736090076853,1.5209602326004852
 4,1025.6718310830959,3,918.7798591806398,137.62335827839948,0.91681985076531,0.595908582862957,2.8258253145308916
