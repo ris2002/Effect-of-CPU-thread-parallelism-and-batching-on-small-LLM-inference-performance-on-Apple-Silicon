@@ -173,7 +173,12 @@ batching = batching.reset_index()
 # achieved_bw_gbps = WEIGHTS_GB / mean time per step (step 2); it assumes the weights are read
 # once per step and the step time includes prefill, so it is a lower estimate
 cpu_bw = cpu[["batch_size", "thread", "mean_time_per_step_ms", "achieved_bw_gbps",
-              "pct_of_peak_bw"]].sort_values(["batch_size", "thread"]).reset_index(drop=True)
+              "pct_of_peak_bw", "approx_arith_intensity"]].sort_values(["batch_size", "thread"])
+cpu_bw = cpu_bw.reset_index(drop=True)
+# roofline: compute rate = bytes per second x FLOPs per byte. Each step does ~2 FLOPs per weight
+# per sequence (B/2 FLOP/byte for FP32), so this equals 2 x params x B / time per step.
+# It is an estimate too: attention FLOPs are left out and the step time includes prefill.
+cpu_bw["achieved_gflops"] = cpu_bw["achieved_bw_gbps"] * cpu_bw["approx_arith_intensity"]
 
 
 # ---------------------------------------------------------------- throughput gain per added thread
