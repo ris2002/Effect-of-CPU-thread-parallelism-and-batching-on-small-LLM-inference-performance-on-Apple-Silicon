@@ -20,13 +20,32 @@ OUT_DIR = "results/analysis"
 PLOT_DIR = f"{OUT_DIR}/plots"
 
 WEIGHTS_GB = 6.17    # Qwen2.5-1.5B: ~1.54B params x 4 bytes (FP32) = bytes read per decode step
-PEAK_BW_GBPS = 150   # Apple M3 Pro peak unified-memory bandwidth
+PEAK_BW_GBPS = 150   # Apple M3 Pro THEORETICAL unified-memory bandwidth (spec), kept for reference
+PEAK_DIR = "results/peak"   # MEASURED peaks from the peak_tests/ notebooks
 
 EXPECTED_THREADS = list(range(1, 13))
 EXPECTED_BATCHES = [1, 2, 4, 8, 16, 32]
 EXPECTED_PROMPTS = 64
 
 os.makedirs(PLOT_DIR, exist_ok=True)   # also creates OUT_DIR
+
+
+# ---------------------------------------------------------------- measured peaks (results/peak/)
+# read from the CSVs, not hardcoded, so a rerun of the peak tests updates every percentage
+def peak_read_bw(path):
+    d = pd.read_csv(path)
+    return d.loc[d["test"] == "read", "peak_gbps"].max()   # best read bandwidth (GB/s)
+
+
+MEASURED_BW = {"CPU": peak_read_bw(f"{PEAK_DIR}/cpu_peak_bandwidth.csv"),
+               "GPU": peak_read_bw(f"{PEAK_DIR}/mps_peak_bandwidth.csv")}
+cpu_peak = pd.read_csv(f"{PEAK_DIR}/cpu_peak_compute.csv")
+CPU_PEAK_GFLOPS_BY_THREAD = cpu_peak.set_index("thread")["peak_gflops"]   # 4096 square matmul
+gpu_peak = pd.read_csv(f"{PEAK_DIR}/mps_peak_compute.csv")
+GPU_PEAK_GFLOPS = gpu_peak.loc[gpu_peak["shape"] == "square_4096", "peak_gflops"].iloc[0]
+MEASURED_COMPUTE = {"CPU": CPU_PEAK_GFLOPS_BY_THREAD.max(), "GPU": GPU_PEAK_GFLOPS}
+# ridge point (FLOP/byte): below it a kernel is memory-bound, above it compute-bound
+RIDGE_POINT = {dev: MEASURED_COMPUTE[dev] / MEASURED_BW[dev] for dev in ("CPU", "GPU")}
 
 
 # ---------------------------------------------------------------- load raw data
@@ -93,10 +112,19 @@ summary["mean_time_per_step_ms"] = summary.pop("mean_time_per_step_s") * 1000
 # decode is memory-bound: each step streams all weights once, so
 # achieved bandwidth = bytes per step / seconds per step
 summary["achieved_bw_gbps"] = WEIGHTS_GB / (summary["mean_time_per_step_ms"] / 1000)
-summary["pct_of_peak_bw"] = summary["achieved_bw_gbps"] / PEAK_BW_GBPS * 100
+# vs Apple's theoretical 150 GB/s (kept for reference) and vs the MEASURED peak read bandwidth
+summary["pct_of_theoretical_bw"] = summary["achieved_bw_gbps"] / PEAK_BW_GBPS * 100
+summary["pct_of_measured_bw"] = summary["achieved_bw_gbps"] / summary["device"].map(MEASURED_BW) * 100
 # per step: ~2 FLOPs per weight per sequence (multiply + add) over 4 bytes per weight
 # = 2B / 4 = B/2 FLOP/byte; it grows with batch size because weights are reused B times
 summary["approx_arith_intensity"] = summary["batch_size"] / 2
+# estimated compute rate = bytes per second x FLOPs per byte
+summary["attained_gflops"] = summary["achieved_bw_gbps"] * summary["batch_size"] / 2
+# measured peak compute to compare with: CPU at the SAME thread count, GPU the square_4096 value
+peak_compute = np.where(summary["device"] == "CPU",
+                        summary["thread"].map(CPU_PEAK_GFLOPS_BY_THREAD), GPU_PEAK_GFLOPS)
+summary["pct_of_measured_compute"] = summary["attained_gflops"] / peak_compute * 100
+summary["ridge_point"] = summary["device"].map(RIDGE_POINT)   # overall, per device
 # accuracy = fraction of prompts answered correctly in this configuration
 accuracy = raw.groupby(CONFIG, dropna=False)["correct"].mean().rename("accuracy")
 summary = summary.merge(accuracy.reset_index(), on=CONFIG, how="left")
@@ -147,8 +175,10 @@ vs = pd.DataFrame({
     "gpu_throughput": gpu["throughput_tok_s"],
     "cpu_best_time_per_step_ms": cpu_best["mean_time_per_step_ms"],
     "gpu_time_per_step_ms": gpu["mean_time_per_step_ms"],
-    "cpu_best_pct_peak_bw": cpu_best["pct_of_peak_bw"],
-    "gpu_pct_peak_bw": gpu["pct_of_peak_bw"],
+    "cpu_best_pct_theoretical_bw": cpu_best["pct_of_theoretical_bw"],
+    "gpu_pct_theoretical_bw": gpu["pct_of_theoretical_bw"],
+    "cpu_best_pct_measured_bw": cpu_best["pct_of_measured_bw"],
+    "gpu_pct_measured_bw": gpu["pct_of_measured_bw"],
 })
 # ratio > 1 means the GPU is faster than the best CPU thread count
 vs["ratio_gpu_vs_cpu_best"] = vs["gpu_throughput"] / vs["cpu_best_throughput"]
@@ -172,13 +202,15 @@ batching = batching.reset_index()
 # ---------------------------------------------------------------- CPU memory bandwidth
 # achieved_bw_gbps = WEIGHTS_GB / mean time per step (step 2); it assumes the weights are read
 # once per step and the step time includes prefill, so it is a lower estimate
-cpu_bw = cpu[["batch_size", "thread", "mean_time_per_step_ms", "achieved_bw_gbps",
-              "pct_of_peak_bw", "approx_arith_intensity"]].sort_values(["batch_size", "thread"])
-cpu_bw = cpu_bw.reset_index(drop=True)
 # roofline: compute rate = bytes per second x FLOPs per byte. Each step does ~2 FLOPs per weight
-# per sequence (B/2 FLOP/byte for FP32), so this equals 2 x params x B / time per step.
+# per sequence (B/2 FLOP/byte for FP32), so attained_gflops = 2 x params x B / time per step.
 # It is an estimate too: attention FLOPs are left out and the step time includes prefill.
-cpu_bw["achieved_gflops"] = cpu_bw["achieved_bw_gbps"] * cpu_bw["approx_arith_intensity"]
+cpu_bw = cpu[["batch_size", "thread", "mean_time_per_step_ms", "achieved_bw_gbps",
+              "pct_of_theoretical_bw", "pct_of_measured_bw", "approx_arith_intensity",
+              "attained_gflops", "pct_of_measured_compute", "ridge_point"]]
+cpu_bw = cpu_bw.sort_values(["batch_size", "thread"]).reset_index(drop=True)
+# same values as attained_gflops; kept under its old name so earlier references still work
+cpu_bw["achieved_gflops"] = cpu_bw["attained_gflops"]
 
 
 # ---------------------------------------------------------------- throughput gain per added thread
@@ -355,9 +387,9 @@ vs_batch_lines([("cpu_best_throughput", "CPU best thread count"),
 vs_batch_lines([("cpu_best_time_per_step_ms", "CPU best thread count"),
                 ("gpu_time_per_step_ms", "GPU (MPS)")],
                "Time per decode step (ms)", "Time per decode step vs batch size", "5_time_per_step")
-vs_batch_lines([("cpu_best_pct_peak_bw", "CPU best thread count"),
-                ("gpu_pct_peak_bw", "GPU (MPS)")],
-               f"Achieved bandwidth (% of {PEAK_BW_GBPS} GB/s)",
+vs_batch_lines([("cpu_best_pct_measured_bw", "CPU best thread count"),
+                ("gpu_pct_measured_bw", "GPU (MPS)")],
+               "% of measured peak bandwidth",
                "Achieved memory bandwidth vs batch size", "6_bandwidth")
 per_batch_lines("throughput_tok_s", "Throughput (tokens/s)", "CPU throughput vs threads",
                 "7_cpu_throughput_vs_threads", legend_outside=True)
@@ -399,3 +431,12 @@ per_batch_lines("achieved_bw_gbps", "Estimated bandwidth (GB/s)",
                 legend_outside=True, data=cpu_bw)
 
 print(f"\nsaved tables to {OUT_DIR}/ and charts to {PLOT_DIR}/")
+
+print("\nMEASURED PEAKS (results/peak/)")
+for dev in ("CPU", "GPU"):
+    print(f"  {dev}: read bandwidth {MEASURED_BW[dev]:.1f} GB/s, compute {MEASURED_COMPUTE[dev]:.1f} GFLOP/s, "
+          f"ridge point {RIDGE_POINT[dev]:.2f} FLOP/byte")
+check_cpu = summary.query("device == 'CPU' and batch_size == 1 and thread == 2")["pct_of_measured_bw"].iloc[0]
+check_gpu = summary.query("device == 'GPU' and batch_size == 1")["pct_of_measured_bw"].iloc[0]
+print(f"CHECK: CPU B=1, 2 threads = {check_cpu:.1f}% of measured bandwidth (expected about 65%)")
+print(f"CHECK: GPU B=1            = {check_gpu:.1f}% of measured bandwidth (expected about 91%)")
